@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  # Container da aplicação PHP/Symfony
+  app:
+    build:
+      context: .              # Usa o Dockerfile desta pasta
+      dockerfile: Dockerfile
+    container_name: symfony_app
+    volumes:
+      - ./:/var/www          # Liga sua pasta atual com /var/www do container
+    networks:
+      - symfony_network      # Conecta na rede interna
+    depends_on:
+      - db                   # Só inicia depois que o banco subir
+      - redis
+
+  # Container do servidor web (Nginx)
+  webserver:
+    image: nginx:alpine      # Usa imagem pronta do Nginx
+    container_name: symfony_nginx
+    ports:
+      - "9000:80"           # Porta 9000 do seu Mac = porta 80 do container
+    volumes:
+      - ./:/var/www         # Compartilha arquivos com container PHP
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf
+    networks:
+      - symfony_network
+    depends_on:
+      - app
+
+  # Container do banco de dados
+  db:
+    image: mysql:8.0
+    container_name: symfony_mysql
+    environment:             # Variáveis de configuração
+      MYSQL_DATABASE: symfony_db
+      MYSQL_ROOT_PASSWORD: root_password
+      MYSQL_USER: symfony_user
+      MYSQL_PASSWORD: symfony_password
+    ports:
+      - "3307:3306"         # Porta 3307 do Mac = 3306 do container
+    volumes:
+      - mysql_data:/var/lib/mysql  # Dados persistem mesmo se container for removido
+    networks:
+      - symfony_network
+
+  # Container do Redis (cache)
+  redis:
+    image: redis:7-alpine
+    container_name: symfony_redis
+    ports:
+      - "6380:6379"
+    networks:
+      - symfony_network
+
+networks:
+  symfony_network:           # Rede interna para containers conversarem
+    driver: bridge
+
+volumes:
+  mysql_data:               # Volume para dados do MySQL
+    driver: local
